@@ -37,6 +37,11 @@ function sanitize_input($data) {
     return $data;
 }
 
+// File Upload Configuration
+define('MAX_FILE_SIZE', 5242880); // 5MB in bytes
+define('ALLOWED_IMAGE_TYPES', ['jpg', 'jpeg', 'png', 'gif', 'webp']);
+define('UPLOAD_DIR', SITE_PATH . '/uploads/');
+
 // Display message
 function display_message($type, $message) {
     $alert_class = '';
