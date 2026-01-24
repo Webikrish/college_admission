@@ -483,9 +483,28 @@ mysqli_query($conn, "
                             <?php echo htmlspecialchars($course['title']); ?>
                         </div>
                         <div class="col-md-6 mb-3">
-                            <strong>Date:</strong><br>
-                            <?php echo date('d M Y, h:i A'); ?>
-                        </div>
+    <strong>Date:</strong><br>
+    <span id="currentTime"></span>
+</div>
+
+<script>
+function updateTime() {
+    const now = new Date();
+    document.getElementById('currentTime').innerText =
+        now.toLocaleString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: true
+        });
+}
+setInterval(updateTime, 1000);
+updateTime();
+</script>
+
                         <div class="col-md-6 mb-3">
                             <strong>Status:</strong><br>
                             <span class="badge bg-warning">Pending Review</span>

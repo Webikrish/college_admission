@@ -5,6 +5,7 @@ require_once 'auth_check.php';
 if (isset($_POST['add_course'])) {
     $course_code = sanitize_input($_POST['course_code']);
     $title = sanitize_input($_POST['title']);
+    $short_description = sanitize_input($_POST['short_description']);
     $description = sanitize_input($_POST['description']);
     $category = sanitize_input($_POST['category']);
     $duration = sanitize_input($_POST['duration']);
@@ -45,7 +46,7 @@ if (isset($_POST['add_course'])) {
     $query = "INSERT INTO courses 
         (course_code, title, short_description, description, category, duration, fee, seats, seats_available, image_url) 
         VALUES 
-        ('$course_code', '$title', '$description', '$description', '$category', '$duration', $fee, $seats, $seats, '$image_path')";
+        ('$course_code', '$title', '$short_description', '$description', '$category', '$duration', $fee, $seats, $seats, '$image_path')";
 
     if (mysqli_query($conn, $query)) {
         $_SESSION['message'] = 'Course added successfully!';
@@ -58,11 +59,81 @@ if (isset($_POST['add_course'])) {
     }
 }
 
+// Handle update
+if (isset($_POST['update_course'])) {
+    $id = (int)$_POST['id'];
+    $course_code = sanitize_input($_POST['course_code']);
+    $title = sanitize_input($_POST['title']);
+    $short_description = sanitize_input($_POST['short_description']);
+    $description = sanitize_input($_POST['description']);
+    $category = sanitize_input($_POST['category']);
+    $duration = sanitize_input($_POST['duration']);
+    $fee = (float) $_POST['fee'];
+    $seats = (int) $_POST['seats'];
+    $seats_available = (int) $_POST['seats_available'];
+    $is_active = isset($_POST['is_active']) ? 1 : 0;
+
+    // Get current image
+    $current_image = mysqli_fetch_assoc(mysqli_query($conn, "SELECT image_url FROM courses WHERE id = $id"));
+    $image_path = $current_image['image_url'];
+
+    // Handle new image upload
+    if (!empty($_FILES['image']['name']) && $_FILES['image']['error'] == 0) {
+        $ext = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
+        $allowed = ['jpg','jpeg','png','webp','gif'];
+        
+        if (in_array($ext, $allowed)) {
+            $upload_dir = '../uploads/courses/';
+            if (!is_dir($upload_dir)) {
+                mkdir($upload_dir, 0777, true);
+            }
+            
+            // Delete old image if exists
+            if (!empty($image_path) && file_exists('../' . $image_path)) {
+                unlink('../' . $image_path);
+            }
+            
+            $filename = 'course_' . time() . '_' . uniqid() . '.' . $ext;
+            $image_path = 'uploads/courses/' . $filename;
+            $target_file = $upload_dir . $filename;
+            
+            if (!move_uploaded_file($_FILES['image']['tmp_name'], $target_file)) {
+                $_SESSION['message'] = 'Error uploading image.';
+                $_SESSION['message_type'] = 'error';
+                redirect('courses.php');
+            }
+        }
+    }
+
+    $query = "UPDATE courses SET 
+        course_code = '$course_code',
+        title = '$title',
+        short_description = '$short_description',
+        description = '$description',
+        category = '$category',
+        duration = '$duration',
+        fee = $fee,
+        seats = $seats,
+        seats_available = $seats_available,
+        is_active = $is_active,
+        image_url = '$image_path'
+        WHERE id = $id";
+
+    if (mysqli_query($conn, $query)) {
+        $_SESSION['message'] = 'Course updated successfully!';
+        $_SESSION['message_type'] = 'success';
+        redirect('courses.php');
+    } else {
+        $_SESSION['message'] = 'Error updating course: ' . mysqli_error($conn);
+        $_SESSION['message_type'] = 'error';
+        redirect('courses.php');
+    }
+}
+
 // Handle delete
 if (isset($_GET['delete'])) {
     $id = (int)$_GET['delete'];
     
-    // Fetch course details
     $result = mysqli_query($conn, "SELECT image_url FROM courses WHERE id = $id");
     if ($result && mysqli_num_rows($result) > 0) {
         $img = mysqli_fetch_assoc($result);
@@ -72,7 +143,6 @@ if (isset($_GET['delete'])) {
             unlink('../' . $img['image_url']);
         }
         
-        // Delete from database
         mysqli_query($conn, "DELETE FROM courses WHERE id = $id");
         
         $_SESSION['message'] = 'Course deleted successfully!';
@@ -139,6 +209,21 @@ $courses = mysqli_query($conn, "SELECT * FROM courses ORDER BY created_at DESC")
             font-size: 0.85em;
             padding: 0.4em 0.8em;
         }
+        .modal-lg {
+            max-width: 800px;
+        }
+        .preview-image {
+            max-width: 200px;
+            max-height: 200px;
+            object-fit: cover;
+        }
+        .image-preview-container {
+            border: 2px dashed #ddd;
+            border-radius: 8px;
+            padding: 10px;
+            text-align: center;
+            background: #f9f9f9;
+        }
     </style>
 </head>
 <body>
@@ -190,13 +275,13 @@ $courses = mysqli_query($conn, "SELECT * FROM courses ORDER BY created_at DESC")
                             <?php while($course = mysqli_fetch_assoc($courses)): ?>
                             <tr>
                                 <td><?php echo $course['id']; ?></td>
-                                <td><?php echo $course['course_code']; ?></td>
+                                <td><strong><?php echo $course['course_code']; ?></strong></td>
                                 <td><?php echo $course['title']; ?></td>
-                                <td><?php echo $course['category']; ?></td>
+                                <td><span class="badge bg-info"><?php echo $course['category']; ?></span></td>
                                 <td><?php echo $course['duration']; ?></td>
                                 <td>₹<?php echo number_format($course['fee'], 2); ?></td>
                                 <td>
-                                    <span class="badge bg-info"><?php echo $course['seats_available']; ?> available</span>
+                                    <span class="badge bg-success"><?php echo $course['seats_available']; ?> available</span>
                                     <span class="badge bg-secondary">/ <?php echo $course['seats']; ?> total</span>
                                 </td>
                                 <td>
@@ -217,104 +302,23 @@ $courses = mysqli_query($conn, "SELECT * FROM courses ORDER BY created_at DESC")
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <button class="btn btn-sm btn-info mb-1" data-bs-toggle="modal" 
-                                            data-bs-target="#viewModal<?php echo $course['id']; ?>">
-                                        <i class="bi bi-eye"></i>
-                                    </button>
-                                    <a href="edit_course.php?id=<?php echo $course['id']; ?>" class="btn btn-sm btn-warning mb-1">
-                                        <i class="bi bi-pencil"></i>
-                                    </a>
-                                    <a href="?delete=<?php echo $course['id']; ?>" 
-                                       class="btn btn-sm btn-danger mb-1" 
-                                       onclick="return confirm('Are you sure you want to delete this course?')">
-                                        <i class="bi bi-trash"></i>
-                                    </a>
+                                    <div class="btn-group" role="group">
+                                        <button class="btn btn-sm btn-info mb-1" data-bs-toggle="modal" 
+                                                data-bs-target="#viewModal<?php echo $course['id']; ?>">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-warning mb-1" data-bs-toggle="modal" 
+                                                data-bs-target="#editModal<?php echo $course['id']; ?>">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <a href="?delete=<?php echo $course['id']; ?>" 
+                                           class="btn btn-sm btn-danger mb-1" 
+                                           onclick="return confirm('Are you sure you want to delete this course?')">
+                                            <i class="bi bi-trash"></i>
+                                        </a>
+                                    </div>
                                 </td>
                             </tr>
-
-                            <!-- Image Modal -->
-                            <?php if (!empty($course['image_url'])): ?>
-                            <div class="modal fade" id="imageModal<?php echo $course['id']; ?>" tabindex="-1">
-                                <div class="modal-dialog modal-lg modal-dialog-centered">
-                                    <div class="modal-content">
-                                        <div class="modal-header">
-                                            <h5 class="modal-title"><?php echo htmlspecialchars($course['title']); ?></h5>
-                                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                                        </div>
-                                        <div class="modal-body text-center">
-                                            <img src="../<?php echo htmlspecialchars($course['image_url']); ?>" 
-                                                 class="img-fluid rounded"
-                                                 alt="<?php echo htmlspecialchars($course['title']); ?>"
-                                                 onerror="this.onerror=null; this.src='../uploads/default-course.jpg';">
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <?php endif; ?>
-
-                            <!-- View Details Modal -->
-                            <div class="modal fade" id="viewModal<?php echo $course['id']; ?>" tabindex="-1">
-                                <div class="modal-dialog modal-lg">
-                                    <div class="modal-content">
-                                        <div class="modal-header">
-                                            <h5 class="modal-title">Course Details</h5>
-                                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                                        </div>
-                                        <div class="modal-body">
-                                            <div class="row">
-                                                <div class="col-md-4">
-                                                    <?php if (!empty($course['image_url'])): ?>
-                                                    <div class="text-center mb-3">
-                                                        <img src="../<?php echo htmlspecialchars($course['image_url']); ?>" 
-                                                             class="img-fluid rounded" 
-                                                             style="max-height: 200px;"
-                                                             alt="<?php echo htmlspecialchars($course['title']); ?>"
-                                                             onerror="this.onerror=null; this.src='../uploads/default-course.jpg';">
-                                                    </div>
-                                                    <?php endif; ?>
-                                                </div>
-                                                <div class="col-md-8">
-                                                    <h4><?php echo htmlspecialchars($course['title']); ?></h4>
-                                                    <p class="text-muted">Code: <?php echo htmlspecialchars($course['course_code']); ?></p>
-                                                    <hr>
-                                                    <p><strong>Description:</strong></p>
-                                                    <p><?php echo nl2br(htmlspecialchars($course['description'])); ?></p>
-                                                </div>
-                                            </div>
-                                            <div class="row mt-3">
-                                                <div class="col-md-6">
-                                                    <div class="card">
-                                                        <div class="card-body">
-                                                            <h6 class="card-title">Course Information</h6>
-                                                            <p><strong>Category:</strong> <?php echo htmlspecialchars($course['category']); ?></p>
-                                                            <p><strong>Duration:</strong> <?php echo htmlspecialchars($course['duration']); ?></p>
-                                                            <p><strong>Fee:</strong> ₹<?php echo number_format($course['fee'], 2); ?></p>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <div class="col-md-6">
-                                                    <div class="card">
-                                                        <div class="card-body">
-                                                            <h6 class="card-title">Seat Information</h6>
-                                                            <p><strong>Total Seats:</strong> <?php echo $course['seats']; ?></p>
-                                                            <p><strong>Available Seats:</strong> <?php echo $course['seats_available']; ?></p>
-                                                            <p><strong>Enrolled:</strong> <?php echo $course['seats'] - $course['seats_available']; ?></p>
-                                                            <p><strong>Status:</strong> 
-                                                                <span class="badge bg-<?php echo $course['is_active'] ? 'success' : 'danger'; ?>">
-                                                                    <?php echo $course['is_active'] ? 'Active' : 'Inactive'; ?>
-                                                                </span>
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="modal-footer">
-                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
                             <?php endwhile; ?>
                         </tbody>
                     </table>
@@ -327,7 +331,7 @@ $courses = mysqli_query($conn, "SELECT * FROM courses ORDER BY created_at DESC")
     <div class="modal fade" id="addCourseModal" tabindex="-1">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
-                <form method="POST" enctype="multipart/form-data">
+                <form method="POST" enctype="multipart/form-data" id="addCourseForm">
                     <div class="modal-header">
                         <h5 class="modal-title">Add New Course</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -343,8 +347,12 @@ $courses = mysqli_query($conn, "SELECT * FROM courses ORDER BY created_at DESC")
                                 <input type="text" name="title" class="form-control" required>
                             </div>
                             <div class="col-md-12 mb-3">
-                                <label class="form-label">Description *</label>
-                                <textarea name="description" class="form-control" rows="3" required></textarea>
+                                <label class="form-label">Short Description *</label>
+                                <input type="text" name="short_description" class="form-control" required maxlength="255">
+                            </div>
+                            <div class="col-md-12 mb-3">
+                                <label class="form-label">Full Description *</label>
+                                <textarea name="description" class="form-control" rows="4" required></textarea>
                             </div>
                             <div class="col-md-6 mb-3">
                                 <label class="form-label">Category *</label>
@@ -375,8 +383,11 @@ $courses = mysqli_query($conn, "SELECT * FROM courses ORDER BY created_at DESC")
                             </div>
                             <div class="col-md-12 mb-3">
                                 <label class="form-label">Course Image</label>
-                                <input type="file" name="image" class="form-control" accept="image/*">
+                                <input type="file" name="image" id="addCourseImage" class="form-control" accept="image/*">
                                 <small class="text-muted">Allowed: JPG, JPEG, PNG, WEBP, GIF. Max size: 2MB</small>
+                                <div class="mt-2 image-preview-container" id="addImagePreview" style="display: none;">
+                                    <img id="addImagePreviewImg" class="preview-image">
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -389,6 +400,206 @@ $courses = mysqli_query($conn, "SELECT * FROM courses ORDER BY created_at DESC")
         </div>
     </div>
 
+    <!-- Modals for each course -->
+    <?php 
+    mysqli_data_seek($courses, 0); // Reset pointer
+    while($course = mysqli_fetch_assoc($courses)): 
+    ?>
+    
+    <!-- Image Modal -->
+    <div class="modal fade" id="imageModal<?php echo $course['id']; ?>" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><?php echo htmlspecialchars($course['title']); ?></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-center">
+                    <?php if (!empty($course['image_url'])): ?>
+                        <img src="../<?php echo htmlspecialchars($course['image_url']); ?>" 
+                             class="img-fluid rounded"
+                             alt="<?php echo htmlspecialchars($course['title']); ?>"
+                             onerror="this.onerror=null; this.src='../uploads/default-course.jpg';">
+                    <?php else: ?>
+                        <div class="alert alert-info">No image available for this course.</div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- View Details Modal -->
+    <div class="modal fade" id="viewModal<?php echo $course['id']; ?>" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Course Details - <?php echo htmlspecialchars($course['course_code']); ?></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <?php if (!empty($course['image_url'])): ?>
+                            <div class="text-center mb-3">
+                                <img src="../<?php echo htmlspecialchars($course['image_url']); ?>" 
+                                     class="img-fluid rounded" 
+                                     style="max-height: 200px;"
+                                     alt="<?php echo htmlspecialchars($course['title']); ?>"
+                                     onerror="this.onerror=null; this.src='../uploads/default-course.jpg';">
+                            </div>
+                            <?php endif; ?>
+                        </div>
+                        <div class="col-md-8">
+                            <h4><?php echo htmlspecialchars($course['title']); ?></h4>
+                            <p class="text-muted"><?php echo htmlspecialchars($course['short_description']); ?></p>
+                            <hr>
+                            <p><strong>Full Description:</strong></p>
+                            <p><?php echo nl2br(htmlspecialchars($course['description'])); ?></p>
+                        </div>
+                    </div>
+                    <div class="row mt-3">
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-body">
+                                    <h6 class="card-title">Course Information</h6>
+                                    <p><strong>Category:</strong> <?php echo htmlspecialchars($course['category']); ?></p>
+                                    <p><strong>Duration:</strong> <?php echo htmlspecialchars($course['duration']); ?></p>
+                                    <p><strong>Fee:</strong> ₹<?php echo number_format($course['fee'], 2); ?></p>
+                                    <p><strong>Created:</strong> <?php echo date('F j, Y', strtotime($course['created_at'])); ?></p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-body">
+                                    <h6 class="card-title">Seat Information</h6>
+                                    <p><strong>Total Seats:</strong> <?php echo $course['seats']; ?></p>
+                                    <p><strong>Available Seats:</strong> <?php echo $course['seats_available']; ?></p>
+                                    <p><strong>Enrolled:</strong> <?php echo $course['seats'] - $course['seats_available']; ?></p>
+                                    <p><strong>Status:</strong> 
+                                        <span class="badge bg-<?php echo $course['is_active'] ? 'success' : 'danger'; ?>">
+                                            <?php echo $course['is_active'] ? 'Active' : 'Inactive'; ?>
+                                        </span>
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Course Modal -->
+    <div class="modal fade" id="editModal<?php echo $course['id']; ?>" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <form method="POST" enctype="multipart/form-data">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Edit Course - <?php echo htmlspecialchars($course['course_code']); ?></h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" name="id" value="<?php echo $course['id']; ?>">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Course Code *</label>
+                                <input type="text" name="course_code" class="form-control" 
+                                       value="<?php echo htmlspecialchars($course['course_code']); ?>" required>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Course Title *</label>
+                                <input type="text" name="title" class="form-control" 
+                                       value="<?php echo htmlspecialchars($course['title']); ?>" required>
+                            </div>
+                            <div class="col-md-12 mb-3">
+                                <label class="form-label">Short Description *</label>
+                                <input type="text" name="short_description" class="form-control" 
+                                       value="<?php echo htmlspecialchars($course['short_description']); ?>" required maxlength="255">
+                            </div>
+                            <div class="col-md-12 mb-3">
+                                <label class="form-label">Full Description *</label>
+                                <textarea name="description" class="form-control" rows="4" required><?php echo htmlspecialchars($course['description']); ?></textarea>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Category *</label>
+                                <select name="category" class="form-select" required>
+                                    <option value="">Select Category</option>
+                                    <option value="Computer Science" <?php echo $course['category'] == 'Computer Science' ? 'selected' : ''; ?>>Computer Science</option>
+                                    <option value="Computer Applications" <?php echo $course['category'] == 'Computer Applications' ? 'selected' : ''; ?>>Computer Applications</option>
+                                    <option value="Information Technology" <?php echo $course['category'] == 'Information Technology' ? 'selected' : ''; ?>>Information Technology</option>
+                                    <option value="Management" <?php echo $course['category'] == 'Management' ? 'selected' : ''; ?>>Management</option>
+                                    <option value="Engineering" <?php echo $course['category'] == 'Engineering' ? 'selected' : ''; ?>>Engineering</option>
+                                    <option value="Arts" <?php echo $course['category'] == 'Arts' ? 'selected' : ''; ?>>Arts</option>
+                                    <option value="Science" <?php echo $course['category'] == 'Science' ? 'selected' : ''; ?>>Science</option>
+                                    <option value="Commerce" <?php echo $course['category'] == 'Commerce' ? 'selected' : ''; ?>>Commerce</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Duration *</label>
+                                <input type="text" name="duration" class="form-control" 
+                                       value="<?php echo htmlspecialchars($course['duration']); ?>" required>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label">Fee (₹) *</label>
+                                <input type="number" name="fee" class="form-control" step="0.01" min="0" 
+                                       value="<?php echo $course['fee']; ?>" required>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label">Total Seats *</label>
+                                <input type="number" name="seats" class="form-control" min="1" 
+                                       value="<?php echo $course['seats']; ?>" required>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label">Available Seats *</label>
+                                <input type="number" name="seats_available" class="form-control" min="0" 
+                                       max="<?php echo $course['seats']; ?>" value="<?php echo $course['seats_available']; ?>" required>
+                            </div>
+                            <div class="col-md-12 mb-3">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" name="is_active" 
+                                           id="is_active<?php echo $course['id']; ?>" value="1" 
+                                           <?php echo $course['is_active'] ? 'checked' : ''; ?>>
+                                    <label class="form-check-label" for="is_active<?php echo $course['id']; ?>">
+                                        Active Course
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-12 mb-3">
+                                <label class="form-label">Course Image</label>
+                                <?php if (!empty($course['image_url'])): ?>
+                                    <div class="mb-2">
+                                        <p>Current Image:</p>
+                                        <img src="../<?php echo htmlspecialchars($course['image_url']); ?>" 
+                                             class="preview-image mb-2"
+                                             alt="Current image"
+                                             onerror="this.onerror=null; this.src='../uploads/default-course.jpg';">
+                                        <br>
+                                        <a href="?delete_image=<?php echo $course['id']; ?>" 
+                                           class="btn btn-sm btn-danger" 
+                                           onclick="return confirm('Delete this image?')">
+                                            <i class="bi bi-trash"></i> Remove Image
+                                        </a>
+                                    </div>
+                                <?php endif; ?>
+                                <input type="file" name="image" class="form-control" accept="image/*">
+                                <small class="text-muted">Leave empty to keep current image. Allowed: JPG, JPEG, PNG, WEBP, GIF</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" name="update_course" class="btn btn-primary">Update Course</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <?php endwhile; ?>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.4/js/jquery.dataTables.min.js"></script>
@@ -397,7 +608,60 @@ $courses = mysqli_query($conn, "SELECT * FROM courses ORDER BY created_at DESC")
         $(document).ready(function() {
             $('#coursesTable').DataTable({
                 "pageLength": 25,
-                "order": [[0, 'desc']]
+                "order": [[0, 'desc']],
+                "responsive": true
+            });
+
+            // Image preview for add form
+            $('#addCourseImage').change(function() {
+                const file = this.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        $('#addImagePreview').show();
+                        $('#addImagePreviewImg').attr('src', e.target.result);
+                    }
+                    reader.readAsDataURL(file);
+                }
+            });
+
+            // Form validation
+            $('#addCourseForm').on('submit', function(e) {
+                const fee = $('input[name="fee"]').val();
+                const seats = $('input[name="seats"]').val();
+                
+                if (parseFloat(fee) < 0) {
+                    alert('Fee cannot be negative.');
+                    e.preventDefault();
+                    return false;
+                }
+                
+                if (parseInt(seats) <= 0) {
+                    alert('Seats must be greater than 0.');
+                    e.preventDefault();
+                    return false;
+                }
+                
+                return true;
+            });
+        });
+
+        // Function to refresh page after modal close (for updates)
+        function refreshPage() {
+            setTimeout(function() {
+                window.location.reload();
+            }, 1000);
+        }
+
+        // Listen for modal hide events
+        document.addEventListener('DOMContentLoaded', function() {
+            var modals = document.querySelectorAll('.modal');
+            modals.forEach(function(modal) {
+                modal.addEventListener('hidden.bs.modal', function (event) {
+                    if (event.target.id.startsWith('editModal')) {
+                        refreshPage();
+                    }
+                });
             });
         });
     </script>

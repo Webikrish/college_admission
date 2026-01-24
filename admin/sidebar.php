@@ -119,9 +119,9 @@ $current_page = basename($_SERVER['PHP_SELF']);
             <i class="bi bi-images"></i> Gallery
         </a>
 
-        <a href="faculty.php" class="sidebar-link <?= $current_page == 'faculty.php' ? 'active' : '' ?>">
+        <!-- <a href="faculty.php" class="sidebar-link <?= $current_page == 'faculty.php' ? 'active' : '' ?>">
             <i class="bi bi-person-badge"></i> Faculty
-        </a>
+        </a> -->
 
         <a href="inquiries.php" class="sidebar-link <?= $current_page == 'inquiries.php' ? 'active' : '' ?>">
             <i class="bi bi-envelope"></i> Inquiries
